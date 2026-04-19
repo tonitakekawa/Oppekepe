@@ -2,11 +2,188 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>p5 Sketch</title>
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.9.4/lib/p5.min.js"></script>
-  <link rel="stylesheet" href="style.css">
+  <title>Oppekepe — FSM 2D</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #0a0a14; overflow: hidden; font-family: -apple-system, 'Hiragino Sans', sans-serif; }
+    canvas { position: fixed; top: 0; left: 0; z-index: 0; display: block; }
+
+    /* ── Toolbar ── */
+    #toolbar {
+      position: fixed; top: 14px; left: 14px;
+      display: flex; align-items: center; gap: 6px; z-index: 10;
+    }
+    #toolbar .sep { width: 1px; height: 22px; background: #2a2a4a; margin: 0 4px; }
+    #toolbar button {
+      background: rgba(10,16,30,0.92); border: 1px solid #3a3a5a;
+      color: #c8d4f0; padding: 6px 13px; border-radius: 6px;
+      cursor: pointer; font-size: 12px; transition: border-color 0.15s, background 0.15s;
+      white-space: nowrap;
+    }
+    #toolbar button:hover  { border-color: #88aaff; color: #fff; }
+    #toolbar button.active { background: #1e3060; border-color: #88aaff; color: #88ccff; }
+    #toolbar button.danger:hover { border-color: #ff7070; color: #ff9090; }
+
+    /* ── Right panel ── */
+    #panel {
+      position: fixed; top: 14px; right: 14px;
+      background: rgba(10,14,26,0.95); border: 1px solid #2a2a4a;
+      border-radius: 8px; padding: 14px 16px;
+      width: 230px; z-index: 10; display: none;
+    }
+    #panel-name {
+      font-size: 14px; font-weight: bold; color: #e8eeff;
+      margin-bottom: 4px; display: flex; align-items: center; gap: 6px;
+    }
+    #panel-name .badge {
+      font-size: 10px; padding: 1px 6px; border-radius: 10px;
+      background: #ff993322; color: #ff9933; border: 1px solid #ff993355;
+    }
+    #panel-name .badge.active {
+      background: #00ff8822; color: #00ff88; border-color: #00ff8855;
+    }
+    #panel-btns {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 10px 0;
+    }
+    #panel-btns button {
+      background: #141828; border: 1px solid #2a2a4a;
+      color: #c0cce8; padding: 5px 8px; border-radius: 5px;
+      cursor: pointer; font-size: 11px; transition: border-color 0.12s;
+    }
+    #panel-btns button:hover     { border-color: #88aaff; color: #fff; }
+    #panel-btns button.full      { grid-column: 1 / -1; }
+    #panel-btns button.danger:hover { border-color: #ff7070; color: #ff9090; }
+    #panel-divider { border: none; border-top: 1px solid #1e2240; margin: 8px 0; }
+    #panel-section { font-size: 10px; color: #5566aa; margin-bottom: 6px; letter-spacing: 0.05em; }
+    #panel-actions { font-size: 11px; color: #a0b0d0; line-height: 1.8; }
+    #panel-transitions { margin-top: 8px; }
+    #panel-transitions button {
+      display: block; width: 100%; text-align: left;
+      background: #0e1428; border: 1px solid #2a2a4a;
+      color: #88aaff; padding: 5px 10px; border-radius: 5px;
+      cursor: pointer; font-size: 11px; margin-bottom: 4px;
+      transition: background 0.12s;
+    }
+    #panel-transitions button:hover { background: #182040; border-color: #88aaff; }
+
+    /* ── Hint ── */
+    #hint {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(10,14,26,0.88); border: 1px solid #2a2a4a;
+      border-radius: 20px; padding: 5px 16px;
+      color: #5566aa; font-size: 11px; pointer-events: none; z-index: 10;
+    }
+
+    /* ── Output log ── */
+    #output-log {
+      position: fixed; bottom: 46px; left: 14px;
+      background: rgba(8,12,24,0.93); border: 1px solid #1e2a44;
+      border-radius: 7px; padding: 8px 12px;
+      width: 320px; max-height: 130px; overflow-y: auto;
+      z-index: 10; display: none;
+      font-size: 11px; font-family: 'Menlo', 'Monaco', monospace;
+      color: #88ccaa; line-height: 1.7;
+    }
+    #output-log .log-line { white-space: pre-wrap; }
+    #output-log .log-line.err { color: #ff8888; }
+
+    /* ── Action editor modal ── */
+    #action-modal {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6); z-index: 300;
+      display: none; align-items: center; justify-content: center;
+    }
+    #action-modal.show { display: flex; }
+    #action-modal-inner {
+      background: #10162a; border: 1px solid #3a3a5a;
+      border-radius: 10px; padding: 20px;
+      width: 360px;
+    }
+    #action-modal-title { color: #c8d4f0; font-size: 13px; margin-bottom: 10px; }
+    #action-modal textarea {
+      width: 100%; height: 120px;
+      background: #080e1e; border: 1px solid #2a2a4a;
+      border-radius: 6px; color: #a8d8b0;
+      padding: 8px 10px; font-family: 'Menlo', monospace; font-size: 12px;
+      resize: vertical; outline: none; line-height: 1.6;
+    }
+    #action-modal-hint {
+      font-size: 10px; color: #4455aa; margin: 6px 0 12px;
+    }
+    #action-modal-btns { display: flex; gap: 8px; justify-content: flex-end; }
+    #action-modal-btns button {
+      background: #141828; border: 1px solid #3a3a5a;
+      color: #c0cce8; padding: 6px 16px; border-radius: 6px;
+      cursor: pointer; font-size: 12px;
+    }
+    #action-modal-btns button:hover  { border-color: #88aaff; }
+    #action-modal-btns #amod-ok { background: #1a2e50; border-color: #88aaff; color: #88ccff; }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%);
+      background: rgba(20,30,55,0.96); border: 1px solid #88aaff;
+      border-radius: 7px; padding: 7px 18px;
+      color: #d8e4ff; font-size: 13px;
+      pointer-events: none; opacity: 0;
+      transition: opacity 0.18s; z-index: 200;
+    }
+    #toast.show { opacity: 1; }
+  </style>
 </head>
 <body>
-  <script src="sketch.js"></script>
+  <div id="toolbar">
+    <button id="btn-add-node">＋ ノード追加</button>
+    <button id="btn-add-edge">→ エッジ追加</button>
+    <button id="btn-run">▶ 実行</button>
+    <div class="sep"></div>
+    <button id="btn-reset">リセット</button>
+    <button id="btn-clear" class="danger">クリア</button>
+    <button id="btn-export">書き出し</button>
+    <button id="btn-import-label">読み込み</button>
+    <input type="file" id="btn-import" accept=".json" style="display:none">
+  </div>
+
+  <div id="panel">
+    <div id="panel-name">
+      <span id="panel-name-text"></span>
+      <span class="badge" id="panel-badge-initial" style="display:none">初期</span>
+      <span class="badge active" id="panel-badge-active" style="display:none">実行中</span>
+    </div>
+    <div id="panel-btns">
+      <button id="pb-rename">名前変更</button>
+      <button id="pb-edge">エッジ追加</button>
+      <button id="pb-initial">初期状態</button>
+      <button id="pb-delete" class="danger">削除</button>
+    </div>
+    <hr id="panel-divider">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <div id="panel-section" style="margin-bottom:0">ACTIONS</div>
+      <button id="pb-action-edit" style="background:#0e1428;border:1px solid #2a2a4a;color:#6688cc;padding:2px 8px;border-radius:4px;cursor:pointer;font-size:10px;">編集</button>
+    </div>
+    <div id="panel-actions"></div>
+    <div id="panel-transitions"></div>
+  </div>
+
+  <div id="output-log"></div>
+
+  <div id="action-modal">
+    <div id="action-modal-inner">
+      <div id="action-modal-title">アクション編集</div>
+      <textarea id="action-modal-ta" placeholder="print: テキスト&#10;wait: 500ms&#10;message: トリガー名"></textarea>
+      <div id="action-modal-hint">print: テキスト &nbsp;|&nbsp; wait: 500ms &nbsp;|&nbsp; message: トリガー名</div>
+      <div id="action-modal-btns">
+        <button id="amod-cancel">キャンセル</button>
+        <button id="amod-ok">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hint">クリック: ノード選択/実行 &nbsp;|&nbsp; ノードドラッグ: 移動 &nbsp;|&nbsp; 空白ドラッグ: 視点移動 &nbsp;|&nbsp; エッジラベル: 遷移 &nbsp;|&nbsp; A: ノード追加</div>
+  <div id="toast"></div>
+
+  <script src="libraries/p5.min.js"></script>
+  <script src="fsm.js"></script>
+  <script src="Oppekepe.js"></script>
 </body>
 </html>
